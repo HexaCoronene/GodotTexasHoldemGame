@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -24,8 +25,17 @@ public partial class LobbyScreen : Control
     public override void _Ready()
     {
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        _net = GetNode<NetworkManager>("/root/NetworkManager");
-        _net.LobbyChanged += RefreshLobby;
+        try
+        {
+            _net = GetNode<NetworkManager>("/root/NetworkManager");
+            _net.LobbyChanged += RefreshLobby;
+        }
+        catch (Exception e)
+        {
+            GD.PrintErr($"NetworkManager not found: {e.Message}");
+            _net = new NetworkManager();
+            AddChild(_net);
+        }
         BuildUI();
         RefreshLobby();
     }
@@ -60,11 +70,11 @@ public partial class LobbyScreen : Control
         var connRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         connRow.AddThemeConstantOverride("separation", 10);
 
-        _hostBtn = MakeBtn("[1] Host Game", new Color(0.12f, 0.48f, 0.14f));
+        _hostBtn = MakeBtn("Host Game", new Color(0.12f, 0.48f, 0.14f), 160, 50);
         _hostBtn.Pressed += () => { _net.HostGame(); RefreshLobby(); };
 
-        _ipInput = new LineEdit { Text = "127.0.0.1", PlaceholderText = "输入主机 IP...", CustomMinimumSize = new Vector2(180, 42) };
-        _joinBtn = MakeBtn("[2] Join", new Color(0.06f, 0.34f, 0.70f));
+        _ipInput = new LineEdit { Text = "127.0.0.1", PlaceholderText = "Host IP...", CustomMinimumSize = new Vector2(200, 50) };
+        _joinBtn = MakeBtn("Join Game", new Color(0.06f, 0.34f, 0.70f), 160, 50);
         _joinBtn.Pressed += () => {
             _net.JoinGame(_ipInput.Text);
             _statusLabel!.Text = $"Connecting to {_ipInput.Text}...";
@@ -106,8 +116,7 @@ public partial class LobbyScreen : Control
             _mainBox.AddChild(row);
         }
 
-        _startBtn = MakeBtn("Start Game", new Color(0.85f, 0.15f, 0.15f));
-        _startBtn.CustomMinimumSize = new Vector2(200, 50);
+        _startBtn = MakeBtn("Start Game", new Color(0.85f, 0.15f, 0.15f), 200, 50);
         _startBtn.Pressed += StartGame;
         _mainBox.AddChild(_startBtn);
     }
@@ -211,13 +220,13 @@ public partial class LobbyScreen : Control
         catch { return "127.0.0.1"; }
     }
 
-    private static Button MakeBtn(string text, Color c)
+    private static Button MakeBtn(string text, Color c, float w = 120, float h = 40)
     {
-        var btn = new Button { Text = text, CustomMinimumSize = new Vector2(120, 40) };
+        var btn = new Button { Text = text, CustomMinimumSize = new Vector2(w, h) };
         btn.AddThemeColorOverride("font_color", Colors.White);
-        btn.AddThemeFontSizeOverride("font_size", 15);
+        btn.AddThemeFontSizeOverride("font_size", 16);
         var s = new StyleBoxFlat { BgColor = c };
-        s.SetCornerRadiusAll(20);
+        s.SetCornerRadiusAll(25);
         s.ContentMarginLeft = 16; s.ContentMarginRight = 16;
         btn.AddThemeStyleboxOverride("normal", s);
         return btn;
