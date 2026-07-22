@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using TexasHoldem.Core;
+using TexasHoldem.Network;
 using ActionType = TexasHoldem.Core.ActionType;
 
 namespace TexasHoldem.UI;
@@ -10,7 +11,11 @@ namespace TexasHoldem.UI;
 public partial class TableController : Control
 {
     private GameEngine _engine = null!;
+    private NetworkManager? _net;
+    private bool _isMultiplayer;
     private bool _humanTurn;
+    private GameState? _clientState; // last state received from host (client mode)
+    private string[] _clientHoleCards = []; // hole cards received from host
 
     // Nodes from scene
     private ColorRect _background = null!;
@@ -45,10 +50,26 @@ public partial class TableController : Control
         WireEvents();
         CreatePlayerSpots();
         SetupSound();
-        _engine = new GameEngine();
-        _engine.StateChanged += () => { };
-        _engine.MessageLogged += msg => CallDeferred("AppendLog", msg);
-        StartNewGame();
+
+        // Detect multiplayer mode via autoload
+        _net = GetNodeOrNull<NetworkManager>("/root/NetworkManager");
+
+        if (_net != null && _net.Engine != null)
+        {
+            _isMultiplayer = true;
+            _engine = _net.Engine;
+            _net.StateReceived += OnNetState;
+            _net.HoleCardsReceived += (_, c1, c2) => _clientHoleCards = [c1, c2];
+            _net.YourTurnReceived += _ => { _humanTurn = true; RefreshControls(); };
+            StartNewGame();
+        }
+        else
+        {
+            _engine = new GameEngine();
+            _engine.StateChanged += () => { };
+            _engine.MessageLogged += msg => CallDeferred("AppendLog", msg);
+            StartNewGame();
+        }
     }
 
     private void SetupSound()
@@ -309,26 +330,41 @@ public partial class TableController : Control
         _winnerOverlay!.Hide();
         _logDisplay!.Clear();
 
+        int playerCount = _engine.Players.Count;
+
         // First game: random dealer. Subsequent: rotate clockwise.
         if (_firstHand || _nextDealer < 0)
         {
-            _nextDealer = new Random().Next(6);
+            _nextDealer = new Random().Next(playerCount);
             _firstHand = false;
-            _engine = new GameEngine();
-            _engine.StateChanged += () => { };
-            _engine.MessageLogged += msg => CallDeferred("AppendLog", msg);
+            if (!_isMultiplayer)
+            {
+                _engine = new GameEngine();
+                _engine.StateChanged += () => { };
+                _engine.MessageLogged += msg => CallDeferred("AppendLog", msg);
+            }
         }
 
-        // Remove busted players (chips = 0) before new hand
-        // Keep existing engine and chips across hands
         _engine.DealerIndex = _nextDealer;
-        _nextDealer = (_nextDealer + 1) % 6;
+        _nextDealer = (_nextDealer + 1) % playerCount;
         _engine.StartHand();
+
+        if (_isMultiplayer && _net != null && _net.IsHost)
+            _net.BroadcastState();
+
         ResumeGame();
     }
 
     private void ResumeGame()
     {
+        if (_isMultiplayer && !_net!.IsHost && _clientState != null)
+        {
+            // Client mode: just render from received state
+            RefreshFromState(_clientState);
+            RefreshControls(); // will enable/disable based on _humanTurn
+            return;
+        }
+
         RefreshPlayerSpots();
         RefreshCommunityCards();
         RefreshLabels();
@@ -347,26 +383,98 @@ public partial class TableController : Control
         }
 
         var active = _engine.ActivePlayer;
-        if (active.IsHuman) { _humanTurn = true; RefreshControls(); }
-        else
+        bool isRemote = _isMultiplayer && _net != null &&
+            _net.Slots[_engine.ActiveIndex].Type == SeatType.Remote &&
+            _net.Slots[_engine.ActiveIndex].PeerId != _net.LocalPeerId;
+
+        if (active.IsHuman || isRemote)
         {
-            _humanTurn = false; DisableControls();
-            GetTree().CreateTimer(1.2).Timeout += () =>
-            {
-                if (_engine.RoundComplete) return;
-                var d = AI.AIDecision.Decide(active, _engine);
-                _engine.HandleAction(active, d.Type, d.Amount);
-                ResumeGame();
-            };
+            _humanTurn = active.IsHuman;
+            RefreshControls();
+            if (_isMultiplayer && _net!.IsHost)
+                _net.BroadcastState();
+            return; // Wait for remote player's RPC
         }
+
+        // AI turn (host only)
+        _humanTurn = false; DisableControls();
+        GetTree().CreateTimer(1.2).Timeout += () =>
+        {
+            if (_engine.RoundComplete) return;
+            var d = AI.AIDecision.Decide(active, _engine);
+            _engine.HandleAction(active, d.Type, d.Amount);
+            if (_isMultiplayer && _net!.IsHost) _net.BroadcastState();
+            ResumeGame();
+        };
+    }
+
+    private void OnNetState(GameState state)
+    {
+        _clientState = state;
+        CallDeferred(nameof(ApplyNetState));
+    }
+
+    private void ApplyNetState()
+    {
+        if (_clientState == null) return;
+        var s = _clientState;
+        var pl = _engine.Players;
+
+        for (int i = 0; i < pl.Count && i < s.Chips.Length; i++)
+        {
+            pl[i].Chips = s.Chips[i];
+            pl[i].Folded = s.Folded[i];
+            pl[i].AllIn = s.AllIn[i];
+            pl[i].CurrentBet = s.CurrentBet[i];
+            pl[i].LastAction = s.LastAction[i];
+        }
+        _engine.CommunityCards.Clear();
+        _engine.CommunityCards.AddRange(s.CommunityCards);
+        _engine.Pot = s.Pot;
+        _engine.CurrentBet = s.CurrentBetAmount;
+        _engine.ActiveIndex = s.ActiveIndex;
+        _engine.DealerIndex = s.DealerIndex;
+        _engine.Phase = (GamePhase)s.Phase;
+        _engine.RoundComplete = s.RoundComplete;
+
+        if (!string.IsNullOrEmpty(s.WinInfo) && s.RoundComplete)
+        {
+            var parts = s.WinInfo.Split('|');
+            if (parts.Length >= 2) { _engine.WinReason = parts[1]; }
+        }
+
+        RefreshPlayerSpots();
+        RefreshCommunityCards();
+        RefreshLabels();
+        if (_engine.RoundComplete) ShowWinner();
+        else RefreshControls();
+    }
+
+    private void RefreshFromState(GameState s)
+    {
+        RefreshPlayerSpots();
+        RefreshCommunityCards();
+        RefreshLabels();
     }
 
     private void OnHumanAction(ActionType action, int amount)
     {
         if (!_humanTurn || _engine.RoundComplete) return;
-        PlayBeep(1000, 0.04f, 0.2f); // click feedback
+        PlayBeep(1000, 0.04f, 0.2f);
         _humanTurn = false;
+
+        if (_isMultiplayer && _net != null && !_net.IsHost)
+        {
+            // Client mode: send action to host
+            _net.RpcAction((int)action, amount);
+            return;
+        }
+
         _engine.HandleAction(_engine.Players[0], action, amount);
+
+        if (_isMultiplayer && _net != null && _net.IsHost)
+            _net.BroadcastState();
+
         ResumeGame();
     }
 
@@ -393,8 +501,13 @@ public partial class TableController : Control
 
     private void RefreshPlayerSpots()
     {
+        var count = _engine.Players.Count;
         for (int i = 0; i < 6; i++)
         {
+            // Hide unused seats (multiplayer with fewer players)
+            _spots[i].Container.Visible = i < count;
+            if (i >= count) continue;
+
             var p = _engine.Players[i];
             var spot = _spots[i];
             bool isActive = i == _engine.ActiveIndex && !_engine.RoundComplete;

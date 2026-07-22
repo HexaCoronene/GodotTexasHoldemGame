@@ -30,11 +30,17 @@ public class GameEngine
 	public event Action? StateChanged;
 	public event Action<string>? MessageLogged;
 
-	public GameEngine()
+	public GameEngine() : this(6) { }
+
+	public GameEngine(int playerCount) : this(
+		Enumerable.Range(0, playerCount)
+			.Select(i => (i == 0 ? "You" : $"AI-{i}", i == 0)).ToArray()
+	) { }
+
+	public GameEngine(params (string name, bool isHuman)[] configs)
 	{
-		string[] names = ["You", "Alice", "Bob", "Carol", "Dave", "Eve"];
-		for (int i = 0; i < 6; i++)
-			Players.Add(new PlayerData(names[i], i == 0, StartingChips));
+		foreach (var (name, isHuman) in configs)
+			Players.Add(new PlayerData(name, isHuman, StartingChips));
 	}
 
 	public PlayerData ActivePlayer => Players[ActiveIndex];
