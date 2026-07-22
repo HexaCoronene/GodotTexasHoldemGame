@@ -61,7 +61,11 @@ public partial class TableController : Control
             _net.StateReceived += OnNetState;
             _net.HoleCardsReceived += (_, c1, c2) => _clientHoleCards = [c1, c2];
             _net.YourTurnReceived += _ => { _humanTurn = true; RefreshControls(); };
-            StartNewGame();
+
+            if (_net.IsHost)
+                StartNewGame(); // Host: start hand + broadcast
+            else
+                ShowWaiting();  // Client: wait for first state
         }
         else
         {
@@ -406,6 +410,13 @@ public partial class TableController : Control
             if (_isMultiplayer && _net!.IsHost) _net.BroadcastState();
             ResumeGame();
         };
+    }
+
+    private void ShowWaiting()
+    {
+        _phaseLabel!.Text = "WAITING FOR HOST...";
+        _potLabel!.Text = "";
+        DisableControls();
     }
 
     private void OnNetState(GameState state)
