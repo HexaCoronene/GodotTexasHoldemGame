@@ -1,0 +1,138 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/UI/TableController.cs" id="1_script"]
+
+[node name="Main" type="Control"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("1_script")
+
+[node name="Background" type="ColorRect" parent="."]
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="TableFrame" type="Panel" parent="."]
+offset_left = 192
+offset_top = -10
+offset_right = 1728
+offset_bottom = 698
+
+[node name="TableFelt" type="Panel" parent="."]
+offset_left = 210
+offset_top = 8
+offset_right = 1710
+offset_bottom = 680
+
+[node name="TableInnerLine" type="Panel" parent="."]
+offset_left = 255
+offset_top = 52
+offset_right = 1665
+offset_bottom = 634
+
+[node name="BoardArea" type="Panel" parent="."]
+offset_left = 668
+offset_top = 222
+offset_right = 1252
+offset_bottom = 399
+
+[node name="CommunityCards" type="HBoxContainer" parent="."]
+offset_left = 690
+offset_top = 240
+theme_override_constants/separation = 8
+
+[node name="PhaseLabel" type="Label" parent="."]
+offset_left = 810
+offset_top = 192
+offset_right = 1110
+offset_bottom = 222
+text = ""
+horizontal_alignment = 1
+
+[node name="PotLabel" type="Label" parent="."]
+offset_left = 780
+offset_top = 423
+offset_right = 1140
+offset_bottom = 462
+text = ""
+horizontal_alignment = 1
+
+[node name="PlayerSpots" type="Control" parent="."]
+
+[node name="ControlsBg" type="Panel" parent="."]
+offset_left = 90
+offset_top = 720
+offset_right = 1830
+offset_bottom = 802
+
+[node name="ControlsPanel" type="HBoxContainer" parent="."]
+offset_left = 150
+offset_top = 729
+theme_override_constants/separation = 14
+
+[node name="FoldBtn" type="Button" parent="ControlsPanel"]
+custom_minimum_size = Vector2(150, 60)
+text = "Fold"
+
+[node name="CheckBtn" type="Button" parent="ControlsPanel"]
+custom_minimum_size = Vector2(150, 60)
+text = "Check"
+
+[node name="CallBtn" type="Button" parent="ControlsPanel"]
+custom_minimum_size = Vector2(150, 60)
+text = "Call"
+
+[node name="RaiseInput" type="SpinBox" parent="ControlsPanel"]
+custom_minimum_size = Vector2(108, 0)
+min_value = 30
+max_value = 1500
+value = 60
+step = 15
+
+[node name="RaiseBtn" type="Button" parent="ControlsPanel"]
+custom_minimum_size = Vector2(150, 60)
+text = "Raise"
+
+[node name="LogBg" type="Panel" parent="."]
+offset_left = 90
+offset_top = 825
+offset_right = 1830
+offset_bottom = 1065
+
+[node name="LogDisplay" type="RichTextLabel" parent="."]
+offset_left = 108
+offset_top = 834
+offset_right = 1812
+offset_bottom = 1056
+scroll_following = true
+
+[node name="WinnerOverlay" type="Panel" parent="."]
+anchor_right = 1.0
+anchor_bottom = 1.0
+visible = false
+
+[node name="WinBox" type="VBoxContainer" parent="WinnerOverlay"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -180
+offset_top = -90
+offset_right = 180
+offset_bottom = 90
+
+[node name="WinnerLabel" type="Label" parent="WinnerOverlay/WinBox"]
+text = ""
+horizontal_alignment = 1
+
+[node name="WinnerHandLabel" type="Label" parent="WinnerOverlay/WinBox"]
+text = ""
+horizontal_alignment = 1
+
+[node name="WinSpacer" type="Control" parent="WinnerOverlay/WinBox"]
+custom_minimum_size = Vector2(0, 27)
+
+[node name="NewGameBtn" type="Button" parent="WinnerOverlay/WinBox"]
+custom_minimum_size = Vector2(240, 66)
+text = "New Game"
