@@ -12,7 +12,6 @@ namespace TexasHoldem.UI;
 public partial class LobbyScreen : Control
 {
     private NetworkManager _net = null!;
-    private VBoxContainer _mainBox = null!;
     private Label _title = null!, _statusLabel = null!;
     private Button _hostBtn = null!, _joinBtn = null!, _startBtn = null!;
     private LineEdit _ipInput = null!;
@@ -22,21 +21,15 @@ public partial class LobbyScreen : Control
 
     private static readonly string[] SeatNames = ["Bottom (You)", "Right", "Top-Right", "Top-Center", "Top-Left", "Left"];
 
+    private bool _everHostedOrJoined;
+
     public override void _Ready()
     {
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        try
-        {
-            _net = GetNode<NetworkManager>("/root/NetworkManager");
-            _net.LobbyChanged += RefreshLobby;
-        }
-        catch (Exception e)
-        {
-            GD.PrintErr($"NetworkManager not found: {e.Message}");
-            _net = new NetworkManager();
-            AddChild(_net);
-        }
+        _net = GetNode<NetworkManager>("/root/NetworkManager");
+        _net.LobbyChanged += RefreshLobby;
         BuildUI();
+        _everHostedOrJoined = false;
         RefreshLobby();
     }
 
@@ -46,79 +39,90 @@ public partial class LobbyScreen : Control
         bg.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(bg);
 
-        _mainBox = new VBoxContainer();
-        _mainBox.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        _mainBox.OffsetLeft = 300; _mainBox.OffsetTop = 40;
-        _mainBox.OffsetRight = -300; _mainBox.OffsetBottom = -40;
-        _mainBox.AddThemeConstantOverride("separation", 14);
-        AddChild(_mainBox);
-
+        // Use absolute positioning to avoid layout issues
         _title = new Label { Text = "Texas Hold'em Poker", HorizontalAlignment = HorizontalAlignment.Center };
+        _title.OffsetLeft = 400; _title.OffsetTop = 30;
+        _title.OffsetRight = 1520; _title.OffsetBottom = 80;
         _title.AddThemeFontSizeOverride("font_size", 36);
         _title.AddThemeColorOverride("font_color", new Color(1f, 0.84f, 0f));
-        _mainBox.AddChild(_title);
+        AddChild(_title);
 
         // Instructions
         var instr = new Label {
             Text = "Host: click [Host Game] and share your IP.\nOthers: enter the Host's IP and click [Join].",
             HorizontalAlignment = HorizontalAlignment.Center
         };
+        instr.OffsetLeft = 400; instr.OffsetTop = 85;
+        instr.OffsetRight = 1520; instr.OffsetBottom = 120;
         instr.AddThemeColorOverride("font_color", new Color(0.6f, 0.6f, 0.6f));
-        _mainBox.AddChild(instr);
+        AddChild(instr);
 
-        // Connection bar
-        var connRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        connRow.AddThemeConstantOverride("separation", 10);
+        // Connection bar — absolute positions
+        _hostBtn = MakeBtn("Host Game", new Color(0.12f, 0.48f, 0.14f), 180, 52);
+        _hostBtn.OffsetLeft = 560; _hostBtn.OffsetTop = 130;
+        _hostBtn.Pressed += () => { _net.HostGame(); _everHostedOrJoined = true; RefreshLobby(); };
+        AddChild(_hostBtn);
 
-        _hostBtn = MakeBtn("Host Game", new Color(0.12f, 0.48f, 0.14f), 160, 50);
-        _hostBtn.Pressed += () => { _net.HostGame(); RefreshLobby(); };
+        _ipInput = new LineEdit { Text = "127.0.0.1", PlaceholderText = "Host IP..." };
+        _ipInput.OffsetLeft = 760; _ipInput.OffsetTop = 130;
+        _ipInput.OffsetRight = 960; _ipInput.OffsetBottom = 182;
+        AddChild(_ipInput);
 
-        _ipInput = new LineEdit { Text = "127.0.0.1", PlaceholderText = "Host IP...", CustomMinimumSize = new Vector2(200, 50) };
-        _joinBtn = MakeBtn("Join Game", new Color(0.06f, 0.34f, 0.70f), 160, 50);
+        _joinBtn = MakeBtn("Join Game", new Color(0.06f, 0.34f, 0.70f), 180, 52);
+        _joinBtn.OffsetLeft = 980; _joinBtn.OffsetTop = 130;
         _joinBtn.Pressed += () => {
             _net.JoinGame(_ipInput.Text);
+            _everHostedOrJoined = true;
             _statusLabel!.Text = $"Connecting to {_ipInput.Text}...";
         };
+        AddChild(_joinBtn);
 
-        connRow.AddChild(_hostBtn);
-        connRow.AddChild(_ipInput);
-        connRow.AddChild(_joinBtn);
-        _mainBox.AddChild(connRow);
-
+        // Status
         _statusLabel = new Label { Text = "", HorizontalAlignment = HorizontalAlignment.Center };
+        _statusLabel.OffsetLeft = 400; _statusLabel.OffsetTop = 190;
+        _statusLabel.OffsetRight = 1520; _statusLabel.OffsetBottom = 215;
         _statusLabel.AddThemeColorOverride("font_color", new Color(0.7f, 0.7f, 0.7f));
-        _mainBox.AddChild(_statusLabel);
+        AddChild(_statusLabel);
 
         _yourSeatLabel = new Label { Text = "", HorizontalAlignment = HorizontalAlignment.Center };
-        _mainBox.AddChild(_yourSeatLabel);
+        _yourSeatLabel.OffsetLeft = 400; _yourSeatLabel.OffsetTop = 215;
+        _yourSeatLabel.OffsetRight = 1520; _yourSeatLabel.OffsetBottom = 235;
+        AddChild(_yourSeatLabel);
 
-        // Seat list
+        // Seat title
         var seatTitle = new Label { Text = "Seats", HorizontalAlignment = HorizontalAlignment.Center };
+        seatTitle.OffsetLeft = 400; seatTitle.OffsetTop = 250;
+        seatTitle.OffsetRight = 1520; seatTitle.OffsetBottom = 280;
         seatTitle.AddThemeFontSizeOverride("font_size", 20);
-        _mainBox.AddChild(seatTitle);
+        AddChild(seatTitle);
 
+        // Seat list — absolute rows
         for (int i = 0; i < 6; i++)
         {
-            var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-            row.AddThemeConstantOverride("separation", 10);
             int idx = i;
+            float y = 290 + i * 40;
 
-            var nameLabel = new Label { Text = SeatNames[i], CustomMinimumSize = new Vector2(130, 0) };
-            _seatLabels[i] = new Label { Text = "Empty", CustomMinimumSize = new Vector2(180, 0) };
+            var nameLabel = new Label { Text = SeatNames[i] };
+            nameLabel.OffsetLeft = 500; nameLabel.OffsetTop = y;
+            nameLabel.OffsetRight = 630; nameLabel.OffsetBottom = y + 30;
+            AddChild(nameLabel);
+
+            _seatLabels[i] = new Label { Text = "Empty" };
+            _seatLabels[i].OffsetLeft = 640; _seatLabels[i].OffsetTop = y;
+            _seatLabels[i].OffsetRight = 850; _seatLabels[i].OffsetBottom = y + 30;
+            AddChild(_seatLabels[i]);
 
             var btn = new Button { Text = "Cycle", CustomMinimumSize = new Vector2(80, 30) };
+            btn.OffsetLeft = 860; btn.OffsetTop = y;
             _seatBtns[i] = btn;
             btn.Pressed += () => CycleSeat(idx);
-
-            row.AddChild(nameLabel);
-            row.AddChild(_seatLabels[i]);
-            row.AddChild(btn);
-            _mainBox.AddChild(row);
+            AddChild(btn);
         }
 
         _startBtn = MakeBtn("Start Game", new Color(0.85f, 0.15f, 0.15f), 200, 50);
+        _startBtn.OffsetLeft = 840; _startBtn.OffsetTop = 540;
         _startBtn.Pressed += StartGame;
-        _mainBox.AddChild(_startBtn);
+        AddChild(_startBtn);
     }
 
     private void CycleSeat(int idx)
@@ -138,9 +142,8 @@ public partial class LobbyScreen : Control
     private void RefreshLobby()
     {
         bool isHost = _net.IsHost;
-        bool connected = _net.LocalPeerId > 1 || isHost; // peer 1 = server, >1 = client
+        bool connected = _net.HasPeer;
 
-        // Show local IP for host
         if (isHost)
         {
             string localIP = GetLocalIP();
@@ -181,11 +184,22 @@ public partial class LobbyScreen : Control
             _seatBtns[i].Visible = isHost && i != 0;
         }
 
-        // Button visibility
-        _hostBtn!.Visible = !connected;
-        _ipInput!.Visible = !connected;
-        _joinBtn!.Visible = !connected;
-        _startBtn!.Visible = isHost;
+        // Button visibility: always show Host/Join/IP until user acts
+        if (!_everHostedOrJoined)
+        {
+            _hostBtn!.Visible = true;
+            _ipInput!.Visible = true;
+            _joinBtn!.Visible = true;
+            _startBtn!.Visible = false;
+            _seatBtns[0].Visible = false; // hide cycle buttons until hosting
+        }
+        else
+        {
+            _hostBtn!.Visible = !connected;
+            _ipInput!.Visible = !connected;
+            _joinBtn!.Visible = !connected;
+            _startBtn!.Visible = isHost;
+        }
     }
 
     private void StartGame()

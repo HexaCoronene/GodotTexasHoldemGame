@@ -12,8 +12,12 @@ public partial class NetworkManager : Node
     public const int Port = 9999;
     public const int MaxPlayers = 6;
 
-    public bool IsHost => Multiplayer.IsServer();
-    public int LocalPeerId => Multiplayer.GetUniqueId();
+    public bool IsHost { get; private set; }
+    public bool HasPeer
+    {
+        get { try { return Multiplayer.MultiplayerPeer != null; } catch { return false; } }
+    }
+    public int LocalPeerId => HasPeer ? Multiplayer.GetUniqueId() : -1;
 
     public GameEngine? Engine { get; set; }
 
@@ -39,6 +43,7 @@ public partial class NetworkManager : Node
         var err = peer.CreateServer(Port, MaxPlayers);
         if (err != Error.Ok) { GD.PrintErr("Failed to host"); return; }
         Multiplayer.MultiplayerPeer = peer;
+        IsHost = true;
         GD.Print($"Hosting on port {Port}, peerId={LocalPeerId}");
 
         // Assign host to slot 0 (bottom)
