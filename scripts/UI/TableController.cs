@@ -5,43 +5,30 @@ using ActionType = TexasHoldem.Core.ActionType;
 
 namespace TexasHoldem.UI;
 
-public partial class TableController : Node2D
+public partial class TableController : CanvasLayer
 {
     private GameEngine _engine = null!;
     private bool _humanTurn;
 
-    // UI nodes (created in code)
     private ColorRect _tableBg = null!;
-    private HBoxContainer _communityContainer = null!;
+    private HBoxContainer _communityCards = null!;
     private Label _potLabel = null!;
     private Label _phaseLabel = null!;
-    private Control _playerContainer = null!;
     private readonly PlayerSpotUI[] _spots = new PlayerSpotUI[6];
-    private Control _controlsPanel = null!;
+    private HBoxContainer _controlsPanel = null!;
     private Button _foldBtn = null!, _checkBtn = null!, _callBtn = null!, _raiseBtn = null!;
     private SpinBox _raiseInput = null!;
     private RichTextLabel _logDisplay = null!;
-    private Control _winnerOverlay = null!;
+    private Panel _winnerOverlay = null!;
     private Label _winnerLabel = null!, _winnerHandLabel = null!;
     private Button _newGameBtn = null!;
-
-    // Layout constants
-    private const int TableW = 1100, TableH = 560;
-    private static readonly Vector2[] SeatPositions = [
-        new(550, 45),     // 0: top-center
-        new(940, 120),    // 1: top-right
-        new(1040, 310),   // 2: right
-        new(550, 510),    // 3: bottom (human)
-        new(60, 310),     // 4: left
-        new(160, 120),    // 5: top-left
-    ];
 
     public override void _Ready()
     {
         BuildUI();
         _engine = new GameEngine();
         _engine.StateChanged += OnStateChanged;
-        _engine.MessageLogged += msg => CallDeferred(nameof(AppendLog), msg);
+        _engine.MessageLogged += msg => CallDeferred("AppendLog", msg);
 
         _foldBtn.Pressed += () => OnHumanAction(ActionType.Fold, 0);
         _checkBtn.Pressed += () => OnHumanAction(ActionType.Check, 0);
@@ -56,68 +43,66 @@ public partial class TableController : Node2D
 
     private void BuildUI()
     {
-        // Dark background
-        var bg = new ColorRect();
-        bg.Color = new Color(0.1f, 0.1f, 0.18f);
+        // Full-screen dark background
+        var bg = new ColorRect { Color = new Color(0.1f, 0.1f, 0.18f) };
         bg.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         AddChild(bg);
 
-        // Table (green oval)
-        _tableBg = new ColorRect();
-        _tableBg.Color = new Color(0.1f, 0.32f, 0.18f);
-        _tableBg.Position = new Vector2(50, 10);
-        _tableBg.Size = new Vector2(TableW, TableH);
+        // Green table: X=140 Y=0, 1000x460
+        _tableBg = new ColorRect { Color = new Color(0.12f, 0.35f, 0.2f) };
+        _tableBg.OffsetLeft = 140; _tableBg.OffsetTop = 0;
+        _tableBg.OffsetRight = 1140; _tableBg.OffsetBottom = 460;
         AddChild(_tableBg);
 
-        // Community cards area (center of table)
-        _communityContainer = new HBoxContainer();
-        _communityContainer.Position = new Vector2(375, 230);
+        // Community cards (centered, Y=165)
+        _communityCards = new HBoxContainer();
+        _communityCards.OffsetLeft = 460; _communityCards.OffsetTop = 165;
         for (int i = 0; i < 5; i++)
-        {
-            var slot = new Panel();
-            slot.CustomMinimumSize = new Vector2(60, 88);
-            _communityContainer.AddChild(slot);
-        }
-        AddChild(_communityContainer);
+            _communityCards.AddChild(CreateCardSlot());
+        AddChild(_communityCards);
 
         // Pot label
-        _potLabel = new Label();
-        _potLabel.Position = new Vector2(490, 340);
+        _potLabel = new Label { HorizontalAlignment = HorizontalAlignment.Center };
+        _potLabel.OffsetLeft = 540; _potLabel.OffsetTop = 272;
+        _potLabel.OffsetRight = 740; _potLabel.OffsetBottom = 296;
         _potLabel.AddThemeColorOverride("font_color", new Color(1f, 0.84f, 0f));
         _potLabel.AddThemeFontSizeOverride("font_size", 18);
         AddChild(_potLabel);
 
         // Phase label
-        _phaseLabel = new Label();
-        _phaseLabel.Position = new Vector2(490, 200);
+        _phaseLabel = new Label { HorizontalAlignment = HorizontalAlignment.Center };
+        _phaseLabel.OffsetLeft = 540; _phaseLabel.OffsetTop = 132;
+        _phaseLabel.OffsetRight = 740; _phaseLabel.OffsetBottom = 152;
         _phaseLabel.AddThemeColorOverride("font_color", new Color(1, 1, 1, 0.6f));
-        _phaseLabel.AddThemeFontSizeOverride("font_size", 14);
+        _phaseLabel.AddThemeFontSizeOverride("font_size", 13);
         AddChild(_phaseLabel);
 
-        // Player spots
-        _playerContainer = new Control();
-        AddChild(_playerContainer);
+        // Player seats around the table
+        float[][] seatPos = [
+            [560, 5],     // 0: top-center
+            [980, 60],    // 1: top-right
+            [1120, 205],  // 2: right
+            [560, 330],   // 3: bottom (human)
+            [40, 205],    // 4: left
+            [180, 60],    // 5: top-left
+        ];
         for (int i = 0; i < 6; i++)
         {
             _spots[i] = new PlayerSpotUI();
-            _spots[i].Container.Position = SeatPositions[i];
-            _playerContainer.AddChild(_spots[i].Container);
+            _spots[i].Container.OffsetLeft = seatPos[i][0];
+            _spots[i].Container.OffsetTop = seatPos[i][1];
+            AddChild(_spots[i].Container);
         }
 
-        // Action controls (bottom)
+        // Controls panel (below table)
         _controlsPanel = new HBoxContainer();
-        _controlsPanel.Position = new Vector2(350, 590);
+        _controlsPanel.OffsetLeft = 360; _controlsPanel.OffsetTop = 475;
         _controlsPanel.AddThemeConstantOverride("separation", 12);
 
         _foldBtn = MakeButton("Fold", 0.78f, 0.16f, 0.16f);
         _checkBtn = MakeButton("Check", 0.27f, 0.35f, 0.39f);
         _callBtn = MakeButton("Call", 0.08f, 0.4f, 0.75f);
-        _raiseInput = new SpinBox();
-        _raiseInput.MinValue = 20;
-        _raiseInput.MaxValue = 1000;
-        _raiseInput.Value = 40;
-        _raiseInput.Step = 10;
-        _raiseInput.CustomMinimumSize = new Vector2(70, 0);
+        _raiseInput = new SpinBox { MinValue = 20, MaxValue = 1000, Value = 40, Step = 10, CustomMinimumSize = new Vector2(70, 0) };
         _raiseBtn = MakeButton("Raise", 0.9f, 0.32f, 0f);
 
         _controlsPanel.AddChild(_foldBtn);
@@ -128,44 +113,42 @@ public partial class TableController : Node2D
         AddChild(_controlsPanel);
 
         // Log
-        _logDisplay = new RichTextLabel();
-        _logDisplay.Position = new Vector2(50, 650);
-        _logDisplay.Size = new Vector2(1000, 100);
-        _logDisplay.ScrollFollowing = true;
+        _logDisplay = new RichTextLabel { ScrollFollowing = true };
+        _logDisplay.OffsetLeft = 40; _logDisplay.OffsetTop = 530;
+        _logDisplay.OffsetRight = 1240; _logDisplay.OffsetBottom = 715;
         AddChild(_logDisplay);
 
         // Winner overlay
         _winnerOverlay = new Panel();
         _winnerOverlay.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         _winnerOverlay.Modulate = new Color(0, 0, 0, 0.7f);
-        _winnerOverlay.Visible = false;
+        _winnerOverlay.Hide();
         AddChild(_winnerOverlay);
 
-        var winBox = new VBoxContainer();
-        winBox.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.Center);
-        _winnerLabel = new Label();
+        var winVBox = new VBoxContainer();
+        winVBox.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.Center);
+        _winnerLabel = new Label { HorizontalAlignment = HorizontalAlignment.Center };
         _winnerLabel.AddThemeFontSizeOverride("font_size", 28);
         _winnerLabel.AddThemeColorOverride("font_color", new Color(1f, 0.84f, 0f));
-        _winnerHandLabel = new Label();
+        _winnerHandLabel = new Label { HorizontalAlignment = HorizontalAlignment.Center };
         _winnerHandLabel.AddThemeFontSizeOverride("font_size", 16);
         _newGameBtn = MakeButton("New Game", 0.18f, 0.49f, 0.2f);
-        winBox.AddChild(_winnerLabel);
-        winBox.AddChild(_winnerHandLabel);
-        winBox.AddChild(_newGameBtn);
-        _winnerOverlay.AddChild(winBox);
+        winVBox.AddChild(_winnerLabel);
+        winVBox.AddChild(_winnerHandLabel);
+        winVBox.AddChild(_newGameBtn);
+        _winnerOverlay.AddChild(winVBox);
+    }
+
+    private static Panel CreateCardSlot()
+    {
+        return new Panel { CustomMinimumSize = new Vector2(60, 88) };
     }
 
     private static Button MakeButton(string text, float r, float g, float b)
     {
-        var btn = new Button();
-        btn.Text = text;
-        btn.CustomMinimumSize = new Vector2(90, 36);
-        var style = new StyleBoxFlat();
-        style.BgColor = new Color(r, g, b);
-        style.CornerRadiusTopLeft = 18;
-        style.CornerRadiusTopRight = 18;
-        style.CornerRadiusBottomLeft = 18;
-        style.CornerRadiusBottomRight = 18;
+        var btn = new Button { Text = text, CustomMinimumSize = new Vector2(90, 36) };
+        var style = new StyleBoxFlat { BgColor = new Color(r, g, b) };
+        style.SetCornerRadiusAll(18);
         btn.AddThemeStyleboxOverride("normal", style);
         return btn;
     }
@@ -174,11 +157,11 @@ public partial class TableController : Node2D
 
     private void StartNewGame()
     {
-        _winnerOverlay!.Visible = false;
+        _winnerOverlay!.Hide();
         _logDisplay!.Clear();
         _engine = new GameEngine();
         _engine.StateChanged += OnStateChanged;
-        _engine.MessageLogged += msg => CallDeferred(nameof(AppendLog), msg);
+        _engine.MessageLogged += msg => CallDeferred("AppendLog", msg);
         _engine.DealerIndex = new Random().Next(6);
         _engine.StartHand();
         ResumeGame();
@@ -188,15 +171,14 @@ public partial class TableController : Node2D
     {
         RefreshPlayerSpots();
         RefreshCommunityCards();
-        RefreshPotPhase();
+        RefreshLabels();
 
         if (_engine.RoundComplete) { ShowWinner(); return; }
 
-        // Skip inactive players
-        for (int safety = 0; safety < 20; safety++)
+        for (int s = 0; s < 20; s++)
         {
-            var player = _engine.ActivePlayer;
-            if (player.Folded || player.AllIn || player.Chips <= 0)
+            var p = _engine.ActivePlayer;
+            if (p.Folded || p.AllIn || p.Chips <= 0)
             {
                 _engine.ActiveIndex = (_engine.ActiveIndex + 1) % _engine.Players.Count;
                 if (_engine.RoundComplete) { ShowWinner(); return; }
@@ -217,6 +199,7 @@ public partial class TableController : Node2D
             DisableControls();
             GetTree().CreateTimer(0.6).Timeout += () =>
             {
+                if (_engine.RoundComplete) return;
                 var decision = AI.AIDecision.Decide(active, _engine);
                 _engine.HandleAction(active, decision.Type, decision.Amount);
                 ResumeGame();
@@ -240,13 +223,10 @@ public partial class TableController : Node2D
     {
         for (int i = 0; i < 5; i++)
         {
-            var slot = _communityContainer!.GetChild<Panel>(i);
+            var slot = _communityCards!.GetChild<Panel>(i);
             foreach (var child in slot.GetChildren()) child.QueueFree();
             if (i < _engine.CommunityCards.Count)
-            {
-                var card = MakeCard(_engine.CommunityCards[i]);
-                slot.AddChild(card);
-            }
+                slot.AddChild(MakeCard(_engine.CommunityCards[i]));
         }
     }
 
@@ -259,6 +239,7 @@ public partial class TableController : Node2D
             bool isActive = i == _engine.ActiveIndex && !_engine.RoundComplete;
             bool isDealer = i == _engine.DealerIndex;
             bool showCards = p.IsHuman || _engine.Phase == GamePhase.Showdown;
+            bool showBacks = !showCards && (p.Chips > 0 || p.AllIn);
 
             spot.NameLabel.Text = p.Name + (isDealer ? " [D]" : "");
             spot.NameLabel.AddThemeColorOverride("font_color", isActive ? new Color(1f, 0.84f, 0f) : Colors.White);
@@ -267,32 +248,22 @@ public partial class TableController : Node2D
             spot.StatusLabel.Text = p.LastAction;
             spot.Container.Modulate = p.Folded ? new Color(1, 1, 1, 0.3f) : Colors.White;
 
-            // Cards
             spot.ClearCards();
-            if (showCards && p.HoleCards.Count == 2)
-            {
-                foreach (var c in p.HoleCards)
-                    spot.AddCard(MakeCard(c));
-            }
-            else if (p.Chips > 0 || p.AllIn)
-            {
-                for (int j = 0; j < 2; j++)
-                    spot.AddCard(MakeCardBack());
-            }
+            if (showCards)
+                foreach (var c in p.HoleCards) spot.AddCard(MakeCard(c));
+            else if (showBacks)
+                for (int j = 0; j < 2; j++) spot.AddCard(MakeCardBack());
         }
     }
 
-    private void RefreshPotPhase()
+    private void RefreshLabels()
     {
         _potLabel!.Text = $"Pot: {_engine.Pot}";
         _phaseLabel!.Text = _engine.Phase switch
         {
-            GamePhase.PreFlop => "PRE-FLOP",
-            GamePhase.Flop => "FLOP",
-            GamePhase.Turn => "TURN",
-            GamePhase.River => "RIVER",
-            GamePhase.Showdown => "SHOWDOWN",
-            _ => ""
+            GamePhase.PreFlop => "PRE-FLOP", GamePhase.Flop => "FLOP",
+            GamePhase.Turn => "TURN", GamePhase.River => "RIVER",
+            GamePhase.Showdown => "SHOWDOWN", _ => ""
         };
     }
 
@@ -314,24 +285,16 @@ public partial class TableController : Node2D
             }
         }
 
-        _foldBtn!.Visible = canFold;
-        _checkBtn!.Visible = canCheck;
-        _callBtn!.Visible = canCall;
-        _callBtn.Text = callAmt > 0 ? $"Call ({callAmt})" : "Call";
-        _raiseBtn!.Visible = canRaise;
-        _raiseInput!.Visible = canRaise;
-        _raiseInput.MinValue = minRaise;
-        _raiseInput.Value = minRaise;
+        _foldBtn!.Visible = canFold; _checkBtn!.Visible = canCheck;
+        _callBtn!.Visible = canCall; _callBtn.Text = callAmt > 0 ? $"Call ({callAmt})" : "Call";
+        _raiseBtn!.Visible = canRaise; _raiseInput!.Visible = canRaise;
+        _raiseInput.MinValue = minRaise; _raiseInput.Value = minRaise;
         _raiseInput.Step = _engine.MinRaise;
     }
 
     private void DisableControls()
     {
-        _foldBtn!.Visible = false;
-        _checkBtn!.Visible = false;
-        _callBtn!.Visible = false;
-        _raiseBtn!.Visible = false;
-        _raiseInput!.Visible = false;
+        _foldBtn!.Visible = _checkBtn!.Visible = _callBtn!.Visible = _raiseBtn!.Visible = _raiseInput!.Visible = false;
     }
 
     private void ShowWinner()
@@ -340,7 +303,7 @@ public partial class TableController : Node2D
         {
             _winnerLabel!.Text = $"{_engine.Winners[0].Name} Wins!";
             _winnerHandLabel!.Text = _engine.WinReason;
-            _winnerOverlay!.Visible = true;
+            _winnerOverlay!.Show();
         }
         DisableControls();
         _newGameBtn!.Visible = true;
@@ -355,60 +318,48 @@ public partial class TableController : Node2D
 
     private static Panel MakeCard(Card card)
     {
-        var panel = new Panel();
-        panel.CustomMinimumSize = new Vector2(56, 82);
-        var style = new StyleBoxFlat();
-        style.BgColor = Colors.White;
-        style.CornerRadiusTopLeft = 6;
-        style.CornerRadiusTopRight = 6;
-        style.CornerRadiusBottomLeft = 6;
-        style.CornerRadiusBottomRight = 6;
-        style.BorderWidthLeft = 1;
-        style.BorderWidthTop = 1;
-        style.BorderWidthRight = 1;
-        style.BorderWidthBottom = 1;
-        style.BorderColor = new Color(0, 0, 0, 0.2f);
+        var panel = new Panel { CustomMinimumSize = new Vector2(56, 82) };
+        var style = new StyleBoxFlat
+        {
+            BgColor = Colors.White, BorderWidthLeft = 1, BorderWidthTop = 1,
+            BorderWidthRight = 1, BorderWidthBottom = 1, BorderColor = new Color(0, 0, 0, 0.2f)
+        };
+        style.SetCornerRadiusAll(6);
         panel.AddThemeStyleboxOverride("panel", style);
 
-        var label = new Label();
+        var color = card.IsRed ? new Color(0.85f, 0.15f, 0.15f) : Colors.Black;
         var sym = card.SuitSymbol;
-        label.Text = $"{card.RankString}{sym}";
-        label.AddThemeColorOverride("font_color", card.IsRed ? new Color(0.8f, 0.15f, 0.15f) : Colors.Black);
-        label.AddThemeFontSizeOverride("font_size", 16);
-        label.Position = new Vector2(3, 2);
-        panel.AddChild(label);
 
-        var center = new Label();
-        center.Text = sym;
-        center.AddThemeColorOverride("font_color", card.IsRed ? new Color(0.8f, 0.15f, 0.15f) : Colors.Black);
-        center.AddThemeFontSizeOverride("font_size", 28);
-        center.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.Center);
-        panel.AddChild(center);
+        var topLabel = new Label { Text = $"{card.RankString}{sym}" };
+        topLabel.OffsetLeft = 3; topLabel.OffsetTop = 2;
+        topLabel.AddThemeColorOverride("font_color", color);
+        topLabel.AddThemeFontSizeOverride("font_size", 15);
+        panel.AddChild(topLabel);
+
+        var centerLabel = new Label { Text = sym };
+        centerLabel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.Center);
+        centerLabel.AddThemeColorOverride("font_color", color);
+        centerLabel.AddThemeFontSizeOverride("font_size", 28);
+        panel.AddChild(centerLabel);
 
         return panel;
     }
 
     private static Panel MakeCardBack()
     {
-        var panel = new Panel();
-        panel.CustomMinimumSize = new Vector2(56, 82);
-        var style = new StyleBoxFlat();
-        style.BgColor = new Color(0.05f, 0.28f, 0.63f);
-        style.CornerRadiusTopLeft = 6;
-        style.CornerRadiusTopRight = 6;
-        style.CornerRadiusBottomLeft = 6;
-        style.CornerRadiusBottomRight = 6;
-        style.BorderWidthLeft = 2;
-        style.BorderWidthTop = 2;
-        style.BorderWidthRight = 2;
-        style.BorderWidthBottom = 2;
-        style.BorderColor = Colors.White;
+        var panel = new Panel { CustomMinimumSize = new Vector2(56, 82) };
+        var style = new StyleBoxFlat
+        {
+            BgColor = new Color(0.05f, 0.28f, 0.63f),
+            BorderWidthLeft = 2, BorderWidthTop = 2,
+            BorderWidthRight = 2, BorderWidthBottom = 2, BorderColor = Colors.White
+        };
+        style.SetCornerRadiusAll(6);
         panel.AddThemeStyleboxOverride("panel", style);
         return panel;
     }
 }
 
-// Helper class for player spot UI
 public class PlayerSpotUI
 {
     public Control Container { get; }
@@ -416,12 +367,11 @@ public class PlayerSpotUI
     public Label ChipsLabel { get; }
     public Label BetLabel { get; }
     public Label StatusLabel { get; }
-    private readonly Control _cardsContainer;
+    private readonly HBoxContainer _cardsContainer;
 
     public PlayerSpotUI()
     {
-        Container = new VBoxContainer();
-        Container.CustomMinimumSize = new Vector2(120, 0);
+        Container = new VBoxContainer { CustomMinimumSize = new Vector2(120, 0) };
 
         NameLabel = new Label();
         NameLabel.AddThemeFontSizeOverride("font_size", 12);
@@ -429,15 +379,18 @@ public class PlayerSpotUI
         ChipsLabel.AddThemeColorOverride("font_color", new Color(1f, 0.84f, 0f));
         ChipsLabel.AddThemeFontSizeOverride("font_size", 11);
         _cardsContainer = new HBoxContainer();
+
         Container.AddChild(NameLabel);
         Container.AddChild(ChipsLabel);
         Container.AddChild(_cardsContainer);
+
         BetLabel = new Label();
         BetLabel.AddThemeColorOverride("font_color", new Color(1f, 0.6f, 0f));
         BetLabel.AddThemeFontSizeOverride("font_size", 10);
         StatusLabel = new Label();
         StatusLabel.AddThemeColorOverride("font_color", new Color(1f, 0.32f, 0.32f));
         StatusLabel.AddThemeFontSizeOverride("font_size", 10);
+
         Container.AddChild(BetLabel);
         Container.AddChild(StatusLabel);
     }
