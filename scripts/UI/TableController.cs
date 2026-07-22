@@ -491,30 +491,37 @@ public partial class TableController : Control
 
     // ============ UI Refresh ============
 
+    private readonly string[] _lastCommunityKey = new string[5];
+
     private void RefreshCommunityCards()
     {
         for (int i = 0; i < 5; i++)
         {
+            var key = i < _engine.CommunityCards.Count ? $"{_engine.CommunityCards[i].RankString}{_engine.CommunityCards[i].SuitSymbol}" : "";
+            if (key == _lastCommunityKey[i]) continue; // no change, skip
+            _lastCommunityKey[i] = key;
+
             while (_communityCards!.GetChildCount() <= i)
                 _communityCards.AddChild(CardSlot());
             var slot = _communityCards.GetChild(i);
-            bool wasEmpty = slot.GetChildCount() == 0;
             foreach (var child in slot.GetChildren()) child.QueueFree();
-            if (i < _engine.CommunityCards.Count)
+            if (key != "")
             {
                 var cardNode = MakeCard(_engine.CommunityCards[i]);
                 slot.AddChild(cardNode);
-                if (wasEmpty) { AnimatePopIn(cardNode); PlayBeep(900, 0.06f, 0.2f); }
+                AnimatePopIn(cardNode);
+                PlayBeep(900, 0.06f, 0.2f);
             }
         }
     }
+
+    private readonly string[] _lastSpotKey = new string[6];
 
     private void RefreshPlayerSpots()
     {
         var count = _engine.Players.Count;
         for (int i = 0; i < 6; i++)
         {
-            // Hide unused seats (multiplayer with fewer players)
             _spots[i].Container.Visible = i < count;
             if (i >= count) continue;
 
@@ -525,31 +532,33 @@ public partial class TableController : Control
             bool showCards = p.IsHuman || _engine.Phase == GamePhase.Showdown;
             bool showBacks = !showCards && (p.Chips > 0 || p.AllIn);
 
-            var prevAction = spot.StatusLabel.Text;
+            // Build a state key - only redraw cards when it changes
+            var cardKey = showCards ? string.Join("|", p.HoleCards.Select(c => $"{c.RankString}{c.SuitSymbol}")) : (showBacks ? "backs" : "none");
+
             spot.NameLabel.Text = p.Name;
             spot.NameLabel.AddThemeColorOverride("font_color",
                 isActive ? new Color(1f, 0.84f, 0f) : new Color(0.9f, 0.9f, 0.9f));
             spot.ChipsLabel.Text = $"${p.Chips}";
             spot.BetLabel.Text = p.CurrentBet > 0 ? $"▼ {p.CurrentBet}" : "";
-            spot.StatusLabel.Text = p.LastAction;
             spot.Container.Modulate = p.Folded ? new Color(1,1,1,0.25f) : Colors.White;
             spot.DealerChip.Visible = isDealer;
             spot.Glow.Visible = isActive;
 
-            // Show floating action bubble when player acts
+            var prevAction = spot.StatusLabel.Text;
+            spot.StatusLabel.Text = p.LastAction;
             if (!string.IsNullOrEmpty(p.LastAction) && p.LastAction != prevAction)
                 ShowActionBubble(spot.Container, p.LastAction, i);
 
-            bool wasEmpty = !spot.HasCards;
-            spot.ClearCards();
-            if (showCards && p.HoleCards.Count == 2)
-                foreach (var c in p.HoleCards) spot.AddCard(MakeCard(c));
-            else if (showBacks)
-                for (int j = 0; j < 2; j++) spot.AddCard(MakeCardBack());
-            if (wasEmpty && spot.HasCards)
+            if (cardKey != _lastSpotKey[i])
             {
-                foreach (var c in spot.GetCardNodes()) AnimatePopIn(c);
-                PlayBeep(900, 0.06f, 0.15f);
+                _lastSpotKey[i] = cardKey;
+                spot.ClearCards();
+                if (showCards)
+                    foreach (var c in p.HoleCards) spot.AddCard(MakeCard(c));
+                else if (showBacks)
+                    for (int j = 0; j < 2; j++) spot.AddCard(MakeCardBack());
+                if (spot.HasCards)
+                    foreach (var c in spot.GetCardNodes()) AnimatePopIn(c);
             }
         }
     }
