@@ -10,11 +10,12 @@ public partial class TableController : CanvasLayer
     private GameEngine _engine = null!;
     private bool _humanTurn;
 
-    private ColorRect _tableBg = null!;
+    private Panel _tableFelt = null!;
     private HBoxContainer _communityCards = null!;
     private Label _potLabel = null!;
     private Label _phaseLabel = null!;
     private readonly PlayerSpotUI[] _spots = new PlayerSpotUI[6];
+    private Panel _controlsBg = null!;
     private HBoxContainer _controlsPanel = null!;
     private Button _foldBtn = null!, _checkBtn = null!, _callBtn = null!, _raiseBtn = null!;
     private SpinBox _raiseInput = null!;
@@ -22,6 +23,17 @@ public partial class TableController : CanvasLayer
     private Panel _winnerOverlay = null!;
     private Label _winnerLabel = null!, _winnerHandLabel = null!;
     private Button _newGameBtn = null!;
+
+    // Layout constants (for 1280x720 window)
+    private const int TableX = 140, TableY = 5, TableW = 1000, TableH = 448;
+    private static readonly float[][] SeatPos = [
+        [565, 10],    // 0: top
+        [1015, 68],   // 1: top-right
+        [1148, 215],  // 2: right
+        [565, 398],   // 3: bottom (human)
+        [12, 215],    // 4: left
+        [145, 68],    // 5: top-left
+    ];
 
     public override void _Ready()
     {
@@ -39,71 +51,115 @@ public partial class TableController : CanvasLayer
         StartNewGame();
     }
 
-    // ---- Scene Builder ----
+    // ============ UI Builder ============
 
     private void BuildUI()
     {
-        // Full-screen dark background
-        var bg = new ColorRect { Color = new Color(0.1f, 0.1f, 0.18f) };
+        // --- Dark background ---
+        var bg = new ColorRect { Color = new Color(0.06f, 0.07f, 0.12f) };
         bg.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         AddChild(bg);
 
-        // Green table: X=140 Y=0, 1000x460
-        _tableBg = new ColorRect { Color = new Color(0.12f, 0.35f, 0.2f) };
-        _tableBg.OffsetLeft = 140; _tableBg.OffsetTop = 0;
-        _tableBg.OffsetRight = 1140; _tableBg.OffsetBottom = 460;
-        AddChild(_tableBg);
+        // --- Subtle background pattern ---
+        var bgTop = new ColorRect { Color = new Color(0.08f, 0.09f, 0.15f) };
+        bgTop.OffsetLeft = 0; bgTop.OffsetTop = 0;
+        bgTop.OffsetRight = 1280; bgTop.OffsetBottom = 360;
+        AddChild(bgTop);
 
-        // Community cards (centered, Y=165)
+        // --- Table wooden frame ---
+        var frame = new Panel();
+        frame.OffsetLeft = TableX - 12; frame.OffsetTop = TableY - 12;
+        frame.OffsetRight = TableX + TableW + 12; frame.OffsetBottom = TableY + TableH + 12;
+        frame.AddThemeStyleboxOverride("panel", MakeRoundedBox(
+            new Color(0.22f, 0.13f, 0.06f), // dark wood
+            new Color(0.28f, 0.17f, 0.08f), // wood border
+            60, 4));
+        AddChild(frame);
+
+        // --- Table felt ---
+        _tableFelt = new Panel();
+        _tableFelt.OffsetLeft = TableX; _tableFelt.OffsetTop = TableY;
+        _tableFelt.OffsetRight = TableX + TableW; _tableFelt.OffsetBottom = TableY + TableH;
+        _tableFelt.AddThemeStyleboxOverride("panel", MakeRoundedBox(
+            new Color(0.10f, 0.32f, 0.16f), // green felt
+            new Color(0.07f, 0.24f, 0.11f), // felt border
+            50, 3));
+        AddChild(_tableFelt);
+
+        // --- Table inner line (dashed-like decor) ---
+        var innerLine = new Panel();
+        innerLine.OffsetLeft = TableX + 30; innerLine.OffsetTop = TableY + 30;
+        innerLine.OffsetRight = TableX + TableW - 30; innerLine.OffsetBottom = TableY + TableH - 30;
+        innerLine.AddThemeStyleboxOverride("panel", MakeRoundedBox(
+            new Color(0, 0, 0, 0),
+            new Color(0.14f, 0.38f, 0.20f),
+            40, 1));
+        AddChild(innerLine);
+
+        // --- Community card area highlight ---
+        var boardArea = new Panel();
+        boardArea.OffsetLeft = 445; boardArea.OffsetTop = 148;
+        boardArea.OffsetRight = 835; boardArea.OffsetBottom = 266;
+        boardArea.AddThemeStyleboxOverride("panel", MakeRoundedBox(
+            new Color(0.08f, 0.26f, 0.13f),
+            new Color(0.12f, 0.34f, 0.18f),
+            10, 1));
+        AddChild(boardArea);
+
+        // --- Community cards ---
         _communityCards = new HBoxContainer();
-        _communityCards.OffsetLeft = 460; _communityCards.OffsetTop = 165;
+        _communityCards.OffsetLeft = 460; _communityCards.OffsetTop = 160;
+        _communityCards.AddThemeConstantOverride("separation", 8);
         for (int i = 0; i < 5; i++)
-            _communityCards.AddChild(CreateCardSlot());
+            _communityCards.AddChild(CardSlot());
         AddChild(_communityCards);
 
-        // Pot label
-        _potLabel = new Label { HorizontalAlignment = HorizontalAlignment.Center };
-        _potLabel.OffsetLeft = 540; _potLabel.OffsetTop = 272;
-        _potLabel.OffsetRight = 740; _potLabel.OffsetBottom = 296;
-        _potLabel.AddThemeColorOverride("font_color", new Color(1f, 0.84f, 0f));
-        _potLabel.AddThemeFontSizeOverride("font_size", 18);
-        AddChild(_potLabel);
-
-        // Phase label
+        // --- Phase label ---
         _phaseLabel = new Label { HorizontalAlignment = HorizontalAlignment.Center };
-        _phaseLabel.OffsetLeft = 540; _phaseLabel.OffsetTop = 132;
-        _phaseLabel.OffsetRight = 740; _phaseLabel.OffsetBottom = 152;
-        _phaseLabel.AddThemeColorOverride("font_color", new Color(1, 1, 1, 0.6f));
-        _phaseLabel.AddThemeFontSizeOverride("font_size", 13);
+        _phaseLabel.OffsetLeft = 540; _phaseLabel.OffsetTop = 128;
+        _phaseLabel.OffsetRight = 740; _phaseLabel.OffsetBottom = 148;
+        _phaseLabel.AddThemeColorOverride("font_color", new Color(1, 1, 1, 0.5f));
+        _phaseLabel.AddThemeFontSizeOverride("font_size", 11);
         AddChild(_phaseLabel);
 
-        // Player seats around the table
-        float[][] seatPos = [
-            [560, 5],     // 0: top-center
-            [980, 60],    // 1: top-right
-            [1120, 205],  // 2: right
-            [560, 330],   // 3: bottom (human)
-            [40, 205],    // 4: left
-            [180, 60],    // 5: top-left
-        ];
+        // --- Pot label ---
+        _potLabel = new Label { HorizontalAlignment = HorizontalAlignment.Center };
+        _potLabel.OffsetLeft = 520; _potLabel.OffsetTop = 282;
+        _potLabel.OffsetRight = 760; _potLabel.OffsetBottom = 308;
+        _potLabel.AddThemeColorOverride("font_color", new Color(1f, 0.84f, 0f));
+        _potLabel.AddThemeFontSizeOverride("font_size", 16);
+        AddChild(_potLabel);
+
+        // --- Player spots ---
         for (int i = 0; i < 6; i++)
         {
             _spots[i] = new PlayerSpotUI();
-            _spots[i].Container.OffsetLeft = seatPos[i][0];
-            _spots[i].Container.OffsetTop = seatPos[i][1];
-            AddChild(_spots[i].Container);
+            var c = _spots[i].Container;
+            c.OffsetLeft = SeatPos[i][0]; c.OffsetTop = SeatPos[i][1];
+            AddChild(c);
         }
 
-        // Controls panel (below table)
-        _controlsPanel = new HBoxContainer();
-        _controlsPanel.OffsetLeft = 360; _controlsPanel.OffsetTop = 475;
-        _controlsPanel.AddThemeConstantOverride("separation", 12);
+        // --- Controls background ---
+        _controlsBg = new Panel();
+        _controlsBg.OffsetLeft = 60; _controlsBg.OffsetTop = 470;
+        _controlsBg.OffsetRight = 1220; _controlsBg.OffsetBottom = 524;
+        _controlsBg.AddThemeStyleboxOverride("panel", MakeRoundedBox(
+            new Color(0.08f, 0.09f, 0.14f, 0.9f),
+            new Color(0.15f, 0.16f, 0.22f, 0.9f),
+            28, 1));
+        AddChild(_controlsBg);
 
-        _foldBtn = MakeButton("Fold", 0.78f, 0.16f, 0.16f);
-        _checkBtn = MakeButton("Check", 0.27f, 0.35f, 0.39f);
-        _callBtn = MakeButton("Call", 0.08f, 0.4f, 0.75f);
-        _raiseInput = new SpinBox { MinValue = 20, MaxValue = 1000, Value = 40, Step = 10, CustomMinimumSize = new Vector2(70, 0) };
-        _raiseBtn = MakeButton("Raise", 0.9f, 0.32f, 0f);
+        // --- Controls ---
+        _controlsPanel = new HBoxContainer();
+        _controlsPanel.OffsetLeft = 100; _controlsPanel.OffsetTop = 476;
+        _controlsPanel.AddThemeConstantOverride("separation", 14);
+
+        _foldBtn = MakeBtn("Fold", new Color(0.80f, 0.18f, 0.18f));
+        _checkBtn = MakeBtn("Check", new Color(0.25f, 0.32f, 0.38f));
+        _callBtn = MakeBtn("Call", new Color(0.08f, 0.38f, 0.72f));
+        _raiseInput = new SpinBox { MinValue = 20, MaxValue = 1000, Value = 40, Step = 10 };
+        _raiseInput.CustomMinimumSize = new Vector2(72, 0);
+        _raiseBtn = MakeBtn("Raise", new Color(0.88f, 0.34f, 0f));
 
         _controlsPanel.AddChild(_foldBtn);
         _controlsPanel.AddChild(_checkBtn);
@@ -112,48 +168,171 @@ public partial class TableController : CanvasLayer
         _controlsPanel.AddChild(_raiseBtn);
         AddChild(_controlsPanel);
 
-        // Log
+        // --- Log ---
+        var logBg = new Panel();
+        logBg.OffsetLeft = 60; logBg.OffsetTop = 538;
+        logBg.OffsetRight = 1220; logBg.OffsetBottom = 710;
+        logBg.AddThemeStyleboxOverride("panel", MakeRoundedBox(
+            new Color(0.06f, 0.07f, 0.10f, 0.85f),
+            new Color(0.12f, 0.13f, 0.18f),
+            10, 1));
+        AddChild(logBg);
+
         _logDisplay = new RichTextLabel { ScrollFollowing = true };
-        _logDisplay.OffsetLeft = 40; _logDisplay.OffsetTop = 530;
-        _logDisplay.OffsetRight = 1240; _logDisplay.OffsetBottom = 715;
+        _logDisplay.OffsetLeft = 72; _logDisplay.OffsetTop = 544;
+        _logDisplay.OffsetRight = 1208; _logDisplay.OffsetBottom = 704;
+        _logDisplay.AddThemeColorOverride("default_color", new Color(0.7f, 0.7f, 0.7f));
+        _logDisplay.AddThemeFontSizeOverride("normal_font_size", 12);
         AddChild(_logDisplay);
 
-        // Winner overlay
+        // --- Winner overlay ---
         _winnerOverlay = new Panel();
         _winnerOverlay.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-        _winnerOverlay.Modulate = new Color(0, 0, 0, 0.7f);
+        _winnerOverlay.AddThemeStyleboxOverride("panel", MakeRoundedBox(
+            new Color(0, 0, 0, 0.75f), new Color(0, 0, 0, 0), 0, 0));
         _winnerOverlay.Hide();
         AddChild(_winnerOverlay);
 
-        var winVBox = new VBoxContainer();
-        winVBox.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.Center);
+        var winBox = new VBoxContainer();
+        winBox.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.Center);
+
         _winnerLabel = new Label { HorizontalAlignment = HorizontalAlignment.Center };
-        _winnerLabel.AddThemeFontSizeOverride("font_size", 28);
+        _winnerLabel.AddThemeFontSizeOverride("font_size", 32);
         _winnerLabel.AddThemeColorOverride("font_color", new Color(1f, 0.84f, 0f));
+        winBox.AddChild(_winnerLabel);
+
         _winnerHandLabel = new Label { HorizontalAlignment = HorizontalAlignment.Center };
-        _winnerHandLabel.AddThemeFontSizeOverride("font_size", 16);
-        _newGameBtn = MakeButton("New Game", 0.18f, 0.49f, 0.2f);
-        winVBox.AddChild(_winnerLabel);
-        winVBox.AddChild(_winnerHandLabel);
-        winVBox.AddChild(_newGameBtn);
-        _winnerOverlay.AddChild(winVBox);
+        _winnerHandLabel.AddThemeFontSizeOverride("font_size", 17);
+        _winnerHandLabel.AddThemeColorOverride("font_color", new Color(0.85f, 0.85f, 0.85f));
+        winBox.AddChild(_winnerHandLabel);
+
+        var spacer = new Control { CustomMinimumSize = new Vector2(0, 18) };
+        winBox.AddChild(spacer);
+
+        _newGameBtn = MakeBtn("New Game", new Color(0.16f, 0.48f, 0.18f));
+        _newGameBtn.CustomMinimumSize = new Vector2(160, 44);
+        winBox.AddChild(_newGameBtn);
+
+        _winnerOverlay.AddChild(winBox);
     }
 
-    private static Panel CreateCardSlot()
+    // ============ Helpers ============
+
+    private static Panel CardSlot()
     {
-        return new Panel { CustomMinimumSize = new Vector2(60, 88) };
+        var slot = new Panel { CustomMinimumSize = new Vector2(62, 90) };
+        slot.AddThemeStyleboxOverride("panel", MakeRoundedBox(
+            new Color(0, 0, 0, 0.15f), new Color(0.3f, 0.3f, 0.3f, 0.3f), 6, 1));
+        return slot;
     }
 
-    private static Button MakeButton(string text, float r, float g, float b)
+    private static Button MakeBtn(string text, Color color)
     {
-        var btn = new Button { Text = text, CustomMinimumSize = new Vector2(90, 36) };
-        var style = new StyleBoxFlat { BgColor = new Color(r, g, b) };
-        style.SetCornerRadiusAll(18);
-        btn.AddThemeStyleboxOverride("normal", style);
+        var btn = new Button { Text = text, CustomMinimumSize = new Vector2(100, 40) };
+        btn.AddThemeColorOverride("font_color", Colors.White);
+        btn.AddThemeFontSizeOverride("font_size", 14);
+
+        var normal = new StyleBoxFlat { BgColor = color };
+        normal.SetCornerRadiusAll(20);
+        normal.ContentMarginLeft = 16; normal.ContentMarginRight = 16;
+
+        var hover = new StyleBoxFlat { BgColor = color.Lightened(0.15f) };
+        hover.SetCornerRadiusAll(20);
+        hover.ContentMarginLeft = 16; hover.ContentMarginRight = 16;
+
+        var pressed = new StyleBoxFlat { BgColor = color.Darkened(0.2f) };
+        pressed.SetCornerRadiusAll(20);
+        pressed.ContentMarginLeft = 16; pressed.ContentMarginRight = 16;
+
+        btn.AddThemeStyleboxOverride("normal", normal);
+        btn.AddThemeStyleboxOverride("hover", hover);
+        btn.AddThemeStyleboxOverride("pressed", pressed);
         return btn;
     }
 
-    // ---- Game Flow ----
+    private static StyleBoxFlat MakeRoundedBox(Color bg, Color border, int radius, int borderWidth)
+    {
+        var s = new StyleBoxFlat
+        {
+            BgColor = bg,
+            BorderColor = border,
+            BorderWidthLeft = borderWidth,
+            BorderWidthTop = borderWidth,
+            BorderWidthRight = borderWidth,
+            BorderWidthBottom = borderWidth,
+        };
+        s.SetCornerRadiusAll(radius);
+        return s;
+    }
+
+    private static Panel MakeCard(Card card)
+    {
+        var panel = new Panel { CustomMinimumSize = new Vector2(58, 84) };
+
+        // Shadow
+        var shadow = new StyleBoxFlat { BgColor = new Color(0, 0, 0, 0.3f) };
+        shadow.SetCornerRadiusAll(7);
+        shadow.ShadowSize = 4;
+        shadow.ShadowOffset = new Vector2(1, 2);
+        shadow.ShadowColor = new Color(0, 0, 0, 0.35f);
+        panel.AddThemeStyleboxOverride("panel", shadow);
+
+        // Inner white card
+        var inner = new Panel();
+        inner.OffsetLeft = 1; inner.OffsetTop = 1;
+        inner.OffsetRight = -1; inner.OffsetBottom = -1;
+        var cardStyle = new StyleBoxFlat
+        {
+            BgColor = Colors.White,
+            BorderColor = new Color(0.85f, 0.85f, 0.85f),
+            BorderWidthLeft = 1, BorderWidthTop = 1,
+            BorderWidthRight = 1, BorderWidthBottom = 1
+        };
+        cardStyle.SetCornerRadiusAll(6);
+        inner.AddThemeStyleboxOverride("panel", cardStyle);
+        panel.AddChild(inner);
+
+        var color = card.IsRed ? new Color(0.82f, 0.15f, 0.15f) : new Color(0.1f, 0.1f, 0.1f);
+        var sym = card.SuitSymbol;
+
+        var topLabel = new Label { Text = card.RankString + sym };
+        topLabel.OffsetLeft = 4; topLabel.OffsetTop = 2;
+        topLabel.AddThemeColorOverride("font_color", color);
+        topLabel.AddThemeFontSizeOverride("font_size", 15);
+        inner.AddChild(topLabel);
+
+        var centerLabel = new Label { Text = sym, HorizontalAlignment = HorizontalAlignment.Center };
+        centerLabel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.Center);
+        centerLabel.AddThemeColorOverride("font_color", color);
+        centerLabel.AddThemeFontSizeOverride("font_size", 26);
+        inner.AddChild(centerLabel);
+
+        return panel;
+    }
+
+    private static Panel MakeCardBack()
+    {
+        var panel = new Panel { CustomMinimumSize = new Vector2(58, 84) };
+        var style = new StyleBoxFlat
+        {
+            BgColor = new Color(0.06f, 0.22f, 0.55f),
+            BorderColor = new Color(0.9f, 0.9f, 0.9f),
+            BorderWidthLeft = 2, BorderWidthTop = 2,
+            BorderWidthRight = 2, BorderWidthBottom = 2
+        };
+        style.SetCornerRadiusAll(7);
+        panel.AddThemeStyleboxOverride("panel", style);
+
+        var pattern = new Label { Text = "♠\n♥\n♦\n♣", HorizontalAlignment = HorizontalAlignment.Center };
+        pattern.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.Center);
+        pattern.AddThemeColorOverride("font_color", new Color(1, 1, 1, 0.12f));
+        pattern.AddThemeFontSizeOverride("font_size", 13);
+        panel.AddChild(pattern);
+
+        return panel;
+    }
+
+    // ============ Game Flow (unchanged) ============
 
     private void StartNewGame()
     {
@@ -188,20 +367,15 @@ public partial class TableController : CanvasLayer
         }
 
         var active = _engine.ActivePlayer;
-        if (active.IsHuman)
-        {
-            _humanTurn = true;
-            RefreshControls();
-        }
+        if (active.IsHuman) { _humanTurn = true; RefreshControls(); }
         else
         {
-            _humanTurn = false;
-            DisableControls();
-            GetTree().CreateTimer(0.6).Timeout += () =>
+            _humanTurn = false; DisableControls();
+            GetTree().CreateTimer(0.5).Timeout += () =>
             {
                 if (_engine.RoundComplete) return;
-                var decision = AI.AIDecision.Decide(active, _engine);
-                _engine.HandleAction(active, decision.Type, decision.Amount);
+                var d = AI.AIDecision.Decide(active, _engine);
+                _engine.HandleAction(active, d.Type, d.Amount);
                 ResumeGame();
             };
         }
@@ -217,13 +391,13 @@ public partial class TableController : CanvasLayer
 
     private void OnStateChanged() { }
 
-    // ---- UI Refresh ----
+    // ============ UI Refresh ============
 
     private void RefreshCommunityCards()
     {
         for (int i = 0; i < 5; i++)
         {
-            var slot = _communityCards!.GetChild<Panel>(i);
+            var slot = _communityCards!.GetChild(i);
             foreach (var child in slot.GetChildren()) child.QueueFree();
             if (i < _engine.CommunityCards.Count)
                 slot.AddChild(MakeCard(_engine.CommunityCards[i]));
@@ -241,15 +415,17 @@ public partial class TableController : CanvasLayer
             bool showCards = p.IsHuman || _engine.Phase == GamePhase.Showdown;
             bool showBacks = !showCards && (p.Chips > 0 || p.AllIn);
 
-            spot.NameLabel.Text = p.Name + (isDealer ? " [D]" : "");
-            spot.NameLabel.AddThemeColorOverride("font_color", isActive ? new Color(1f, 0.84f, 0f) : Colors.White);
+            spot.NameLabel.Text = p.Name + (isDealer ? " Ⓓ" : "");
+            spot.NameLabel.AddThemeColorOverride("font_color",
+                isActive ? new Color(1f, 0.84f, 0f) : new Color(0.9f, 0.9f, 0.9f));
             spot.ChipsLabel.Text = $"${p.Chips}";
-            spot.BetLabel.Text = p.CurrentBet > 0 ? $"Bet: {p.CurrentBet}" : "";
+            spot.BetLabel.Text = p.CurrentBet > 0 ? $"▼ {p.CurrentBet}" : "";
             spot.StatusLabel.Text = p.LastAction;
-            spot.Container.Modulate = p.Folded ? new Color(1, 1, 1, 0.3f) : Colors.White;
+            spot.Container.Modulate = p.Folded ? new Color(1, 1, 1, 0.25f) : Colors.White;
+            spot.Highlight.Visible = isActive;
 
             spot.ClearCards();
-            if (showCards)
+            if (showCards && p.HoleCards.Count == 2)
                 foreach (var c in p.HoleCards) spot.AddCard(MakeCard(c));
             else if (showBacks)
                 for (int j = 0; j < 2; j++) spot.AddCard(MakeCardBack());
@@ -258,7 +434,7 @@ public partial class TableController : CanvasLayer
 
     private void RefreshLabels()
     {
-        _potLabel!.Text = $"Pot: {_engine.Pot}";
+        _potLabel!.Text = $"POT  {_engine.Pot}";
         _phaseLabel!.Text = _engine.Phase switch
         {
             GamePhase.PreFlop => "PRE-FLOP", GamePhase.Flop => "FLOP",
@@ -271,25 +447,19 @@ public partial class TableController : CanvasLayer
     {
         if (!_humanTurn || _engine.RoundComplete) { DisableControls(); return; }
         var actions = _engine.GetValidActions(_engine.Players[0]);
-        bool canFold = false, canCheck = false, canCall = false, canRaise = false;
+        bool cf = false, cc = false, cl = false, cr = false;
         int callAmt = 0, minRaise = 0;
 
-        foreach (var (type, amount) in actions)
+        foreach (var (t, a) in actions)
         {
-            switch (type)
-            {
-                case ActionType.Fold: canFold = true; break;
-                case ActionType.Check: canCheck = true; break;
-                case ActionType.Call: canCall = true; callAmt = amount; break;
-                case ActionType.Raise: canRaise = true; minRaise = amount; break;
-            }
+            switch (t) { case ActionType.Fold: cf = true; break; case ActionType.Check: cc = true; break;
+                case ActionType.Call: cl = true; callAmt = a; break; case ActionType.Raise: cr = true; minRaise = a; break; }
         }
 
-        _foldBtn!.Visible = canFold; _checkBtn!.Visible = canCheck;
-        _callBtn!.Visible = canCall; _callBtn.Text = callAmt > 0 ? $"Call ({callAmt})" : "Call";
-        _raiseBtn!.Visible = canRaise; _raiseInput!.Visible = canRaise;
-        _raiseInput.MinValue = minRaise; _raiseInput.Value = minRaise;
-        _raiseInput.Step = _engine.MinRaise;
+        _foldBtn!.Visible = cf; _checkBtn!.Visible = cc;
+        _callBtn!.Visible = cl; _callBtn!.Text = cl ? $"Call {callAmt}" : "Call";
+        _raiseBtn!.Visible = cr; _raiseInput!.Visible = cr;
+        if (cr) { _raiseInput.MinValue = minRaise; _raiseInput.Value = minRaise; _raiseInput.Step = _engine.MinRaise; }
     }
 
     private void DisableControls()
@@ -302,7 +472,7 @@ public partial class TableController : CanvasLayer
         if (_engine.Winners.Count > 0)
         {
             _winnerLabel!.Text = $"{_engine.Winners[0].Name} Wins!";
-            _winnerHandLabel!.Text = _engine.WinReason;
+            _winnerHandLabel!.Text = $"{_engine.WinReason}  ·  +${_engine.Pot}";
             _winnerOverlay!.Show();
         }
         DisableControls();
@@ -313,52 +483,9 @@ public partial class TableController : CanvasLayer
     {
         _logDisplay!.AppendText(msg + "\n");
     }
-
-    // ---- Card Drawing ----
-
-    private static Panel MakeCard(Card card)
-    {
-        var panel = new Panel { CustomMinimumSize = new Vector2(56, 82) };
-        var style = new StyleBoxFlat
-        {
-            BgColor = Colors.White, BorderWidthLeft = 1, BorderWidthTop = 1,
-            BorderWidthRight = 1, BorderWidthBottom = 1, BorderColor = new Color(0, 0, 0, 0.2f)
-        };
-        style.SetCornerRadiusAll(6);
-        panel.AddThemeStyleboxOverride("panel", style);
-
-        var color = card.IsRed ? new Color(0.85f, 0.15f, 0.15f) : Colors.Black;
-        var sym = card.SuitSymbol;
-
-        var topLabel = new Label { Text = $"{card.RankString}{sym}" };
-        topLabel.OffsetLeft = 3; topLabel.OffsetTop = 2;
-        topLabel.AddThemeColorOverride("font_color", color);
-        topLabel.AddThemeFontSizeOverride("font_size", 15);
-        panel.AddChild(topLabel);
-
-        var centerLabel = new Label { Text = sym };
-        centerLabel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.Center);
-        centerLabel.AddThemeColorOverride("font_color", color);
-        centerLabel.AddThemeFontSizeOverride("font_size", 28);
-        panel.AddChild(centerLabel);
-
-        return panel;
-    }
-
-    private static Panel MakeCardBack()
-    {
-        var panel = new Panel { CustomMinimumSize = new Vector2(56, 82) };
-        var style = new StyleBoxFlat
-        {
-            BgColor = new Color(0.05f, 0.28f, 0.63f),
-            BorderWidthLeft = 2, BorderWidthTop = 2,
-            BorderWidthRight = 2, BorderWidthBottom = 2, BorderColor = Colors.White
-        };
-        style.SetCornerRadiusAll(6);
-        panel.AddThemeStyleboxOverride("panel", style);
-        return panel;
-    }
 }
+
+// ============ Player Spot ============
 
 public class PlayerSpotUI
 {
@@ -367,38 +494,44 @@ public class PlayerSpotUI
     public Label ChipsLabel { get; }
     public Label BetLabel { get; }
     public Label StatusLabel { get; }
+    public ColorRect Highlight { get; }
     private readonly HBoxContainer _cardsContainer;
 
     public PlayerSpotUI()
     {
-        Container = new VBoxContainer { CustomMinimumSize = new Vector2(120, 0) };
+        Container = new VBoxContainer { CustomMinimumSize = new Vector2(130, 0) };
 
-        NameLabel = new Label();
-        NameLabel.AddThemeFontSizeOverride("font_size", 12);
-        ChipsLabel = new Label();
-        ChipsLabel.AddThemeColorOverride("font_color", new Color(1f, 0.84f, 0f));
-        ChipsLabel.AddThemeFontSizeOverride("font_size", 11);
+        // Highlight ring for active player
+        Highlight = new ColorRect { Color = new Color(1f, 0.84f, 0f, 0.15f) };
+        Highlight.OffsetLeft = -8; Highlight.OffsetTop = -4;
+        Highlight.OffsetRight = 8; Highlight.OffsetBottom = 4;
+        Highlight.Visible = false;
+        Container.AddChild(Highlight);
+
         _cardsContainer = new HBoxContainer();
-
-        Container.AddChild(NameLabel);
-        Container.AddChild(ChipsLabel);
+        _cardsContainer.AddThemeConstantOverride("separation", 4);
         Container.AddChild(_cardsContainer);
 
-        BetLabel = new Label();
-        BetLabel.AddThemeColorOverride("font_color", new Color(1f, 0.6f, 0f));
-        BetLabel.AddThemeFontSizeOverride("font_size", 10);
-        StatusLabel = new Label();
-        StatusLabel.AddThemeColorOverride("font_color", new Color(1f, 0.32f, 0.32f));
-        StatusLabel.AddThemeFontSizeOverride("font_size", 10);
+        NameLabel = new Label();
+        NameLabel.AddThemeFontSizeOverride("font_size", 13);
+        Container.AddChild(NameLabel);
 
+        ChipsLabel = new Label();
+        ChipsLabel.AddThemeColorOverride("font_color", new Color(1f, 0.84f, 0.25f));
+        ChipsLabel.AddThemeFontSizeOverride("font_size", 11);
+        Container.AddChild(ChipsLabel);
+
+        BetLabel = new Label();
+        BetLabel.AddThemeColorOverride("font_color", new Color(1f, 0.6f, 0.15f));
+        BetLabel.AddThemeFontSizeOverride("font_size", 10);
         Container.AddChild(BetLabel);
+
+        StatusLabel = new Label();
+        StatusLabel.AddThemeColorOverride("font_color", new Color(0.95f, 0.95f, 0.95f));
+        StatusLabel.AddThemeFontSizeOverride("font_size", 10);
         Container.AddChild(StatusLabel);
     }
 
-    public void ClearCards()
-    {
-        foreach (var child in _cardsContainer.GetChildren()) child.QueueFree();
-    }
-
-    public void AddCard(Node card) => _cardsContainer.AddChild(card);
+    public void ClearCards() { foreach (var c in _cardsContainer.GetChildren()) c.QueueFree(); }
+    public void AddCard(Node c) => _cardsContainer.AddChild(c);
 }
