@@ -25,6 +25,7 @@ public class PlayerData
     public bool Folded { get; set; }
     public bool AllIn { get; set; }
     public int CurrentBet { get; set; }
+    public int TotalHandBet { get; set; }
     public string LastAction { get; set; } = "";
 
     public PlayerData(string name, bool isHuman, int chips = 1000)
@@ -40,6 +41,7 @@ public class PlayerData
         Folded = false;
         AllIn = false;
         CurrentBet = 0;
+        TotalHandBet = 0;
         LastAction = "";
     }
 

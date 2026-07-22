@@ -495,21 +495,16 @@ public partial class TableController : Control
     {
         for (int i = 0; i < 5; i++)
         {
-            // Only recreate cards when count changes (avoids flash)
             while (_communityCards!.GetChildCount() <= i)
                 _communityCards.AddChild(CardSlot());
             var slot = _communityCards.GetChild(i);
-            int expectedCount = i < _engine.CommunityCards.Count ? 1 : 0;
             bool wasEmpty = slot.GetChildCount() == 0;
-            if (slot.GetChildCount() != expectedCount)
+            foreach (var child in slot.GetChildren()) child.QueueFree();
+            if (i < _engine.CommunityCards.Count)
             {
-                foreach (var child in slot.GetChildren()) child.QueueFree();
-                if (expectedCount > 0)
-                {
-                    var cardNode = MakeCard(_engine.CommunityCards[i]);
-                    slot.AddChild(cardNode);
-                    if (wasEmpty) { AnimatePopIn(cardNode); PlayBeep(900, 0.06f, 0.2f); }
-                }
+                var cardNode = MakeCard(_engine.CommunityCards[i]);
+                slot.AddChild(cardNode);
+                if (wasEmpty) { AnimatePopIn(cardNode); PlayBeep(900, 0.06f, 0.2f); }
             }
         }
     }
@@ -545,21 +540,16 @@ public partial class TableController : Control
             if (!string.IsNullOrEmpty(p.LastAction) && p.LastAction != prevAction)
                 ShowActionBubble(spot.Container, p.LastAction, i);
 
-            // Only redraw cards when state changes (avoids flash)
-            int expectedCards = (showCards || showBacks) ? 2 : 0;
-            if (spot.CardCount != expectedCards)
+            bool wasEmpty = !spot.HasCards;
+            spot.ClearCards();
+            if (showCards && p.HoleCards.Count == 2)
+                foreach (var c in p.HoleCards) spot.AddCard(MakeCard(c));
+            else if (showBacks)
+                for (int j = 0; j < 2; j++) spot.AddCard(MakeCardBack());
+            if (wasEmpty && spot.HasCards)
             {
-                bool hadCards = spot.HasCards;
-                spot.ClearCards();
-                if (showCards && p.HoleCards.Count == 2)
-                    foreach (var c in p.HoleCards) spot.AddCard(MakeCard(c));
-                else if (showBacks)
-                    for (int j = 0; j < 2; j++) spot.AddCard(MakeCardBack());
-                if (!hadCards && spot.HasCards)
-                {
-                    foreach (var c in spot.GetCardNodes()) AnimatePopIn(c);
-                    PlayBeep(900, 0.06f, 0.15f);
-                }
+                foreach (var c in spot.GetCardNodes()) AnimatePopIn(c);
+                PlayBeep(900, 0.06f, 0.15f);
             }
         }
     }

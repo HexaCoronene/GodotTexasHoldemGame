@@ -73,7 +73,8 @@ public class GameEngine
 			int amount = Math.Min(SmallBlind, sb.Chips);
 			sb.Chips -= amount;
 			sb.CurrentBet = amount;
-			Pot += amount;
+			sb.TotalHandBet += amount;
+                Pot += amount;
 			if (sb.Chips == 0) sb.AllIn = true;
 		}
 
@@ -83,7 +84,8 @@ public class GameEngine
 			int amount = Math.Min(BigBlind, bb.Chips);
 			bb.Chips -= amount;
 			bb.CurrentBet = amount;
-			Pot += amount;
+			bb.TotalHandBet += amount;
+                Pot += amount;
 			if (bb.Chips == 0) bb.AllIn = true;
 		}
 
@@ -144,7 +146,8 @@ public class GameEngine
 				int callAmt = Math.Min(CurrentBet - player.CurrentBet, player.Chips);
 				player.Chips -= callAmt;
 				player.CurrentBet += callAmt;
-				Pot += callAmt;
+				player.TotalHandBet += callAmt;
+                Pot += callAmt;
 				player.LastAction = $"Call {callAmt}";
 				if (player.Chips == 0) player.AllIn = true;
 				Log($"{player.Name} calls {callAmt}{(player.AllIn ? " (ALL IN)" : "")}");
@@ -157,7 +160,8 @@ public class GameEngine
 				int actual = Math.Min(totalNeeded, player.Chips);
 				player.Chips -= actual;
 				player.CurrentBet += actual;
-				Pot += actual;
+				player.TotalHandBet += actual;
+                Pot += actual;
 				CurrentBet = player.CurrentBet;
 				MinRaise = amount;
 				player.LastAction = $"Raise to {player.CurrentBet}";
@@ -265,25 +269,36 @@ public class GameEngine
 	private void RunShowdown()
 	{
 		var remaining = Players.Where(p => !p.Folded).ToList();
-
-		// Deal remaining cards
-		while (CommunityCards.Count < 5)
-			CommunityCards.Add(Deck.Deal());
+		while (CommunityCards.Count < 5) CommunityCards.Add(Deck.Deal());
 
 		var results = remaining
 			.Select(p => (Player: p, Hand: HandEvaluator.Evaluate(p.HoleCards, CommunityCards)))
 			.OrderByDescending(r => r.Hand, Comparer<HandResult>.Create((a, b) => HandEvaluator.Compare(a, b)))
 			.ToList();
 
-		var best = results.First();
-		best.Player.Chips += Pot;
-		Winners.Add(best.Player);
-		WinningHand = best.Hand;
-		WinReason = best.Hand.Name;
+		// Side pot: each player can only win (their contribution × number who matched)
+		var levels = remaining.Select(p => p.TotalHandBet).Distinct().OrderBy(c => c).ToList();
+		int prev = 0;
+		foreach (int lv in levels)
+		{
+			int n = remaining.Count(p => p.TotalHandBet >= lv);
+			int slice = (lv - prev) * n;
+			if (slice > 0)
+			{
+				var eligible = results.Where(r => r.Player.TotalHandBet >= lv).ToList();
+				var best = eligible.FirstOrDefault();
+				if (best.Player != null)
+				{
+					best.Player.Chips += slice;
+					if (Winners.Count == 0) { Winners.Add(best.Player); WinningHand = best.Hand; WinReason = best.Hand.Name; }
+				}
+			}
+			prev = lv;
+		}
+
 		Phase = GamePhase.Showdown;
 		RoundComplete = true;
-
-		Log($"Winner: {best.Player.Name} with {best.Hand.Name}!");
+		Log($"Winner: {Winners.FirstOrDefault()?.Name ?? "?"} with {WinningHand?.Name ?? "?"}!");
 	}
 
 	// ---- Helpers ----

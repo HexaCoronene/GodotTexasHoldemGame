@@ -37,6 +37,8 @@ public partial class NetworkManager : Node
 
     // ---- Host ----
 
+    public string LocalPlayerName { get; set; } = "You";
+
     public void HostGame()
     {
         var peer = new ENetMultiplayerPeer();
@@ -46,17 +48,22 @@ public partial class NetworkManager : Node
         IsHost = true;
         GD.Print($"Hosting on port {Port}, peerId={LocalPeerId}");
 
-        // Assign host to slot 0 (bottom)
+        // Assign host to slot 0
         Slots[0].Type = SeatType.Human;
-        Slots[0].PlayerName = "You (Host)";
+        Slots[0].PlayerName = LocalPlayerName;
         Slots[0].PeerId = LocalPeerId;
         Slots[0].Ready = true;
+
+        // Default: all other seats wait for remote players
+        for (int i = 1; i < MaxPlayers; i++)
+            SetSlot(i, SeatType.Remote);
+
         LobbyChanged?.Invoke();
     }
 
     public void SetSlot(int slotIndex, SeatType type)
     {
-        if (!IsHost || slotIndex == 0) return; // slot 0 is always host
+        if (!IsHost || slotIndex == 0) return;
         Slots[slotIndex].Type = type;
         Slots[slotIndex].PlayerName = type switch
         {
@@ -67,6 +74,33 @@ public partial class NetworkManager : Node
         Slots[slotIndex].PeerId = -1;
         Slots[slotIndex].Ready = type != SeatType.Remote;
         LobbyChanged?.Invoke();
+    }
+
+    public void FillWithAI()
+    {
+        if (!IsHost) return;
+        for (int i = 0; i < MaxPlayers; i++)
+        {
+            if (Slots[i].Type != SeatType.Human)
+                SetSlot(i, SeatType.AI);
+        }
+        LobbyChanged?.Invoke();
+    }
+
+    public bool IsQuickPlay { get; private set; }
+
+    public void QuickPlay()
+    {
+        IsQuickPlay = true;
+        // Build engine: 1 human + 5 AI
+        var engine = new GameEngine();
+        engine.Players.Clear();
+        engine.Players.Add(new PlayerData(LocalPlayerName, true, 1000));
+        for (int i = 1; i < 6; i++)
+            engine.Players.Add(new PlayerData($"AI-{i}", false, 1000));
+        Engine = engine;
+        IsHost = true; // so TableController enters host mode
+        GetTree().CreateTimer(0.1f).Timeout += () => GetTree().ChangeSceneToFile("res://scenes/table.tscn");
     }
 
     // ---- Client ----
